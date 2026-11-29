@@ -1,7 +1,7 @@
 # LuthiersPen
 
 <!-- site-summary:start -->
-<!-- This section is this project's card on https://mendus59.github.io and is copied there daily.
+<!-- This section is this project's card on https://patmendus.com and is copied there daily.
      Keep it true of what's on main: one plain-text summary line (max 160 characters), then 1-6 short bullets.
      See CLAUDE.md ("Site summary"). -->
 Turn a solo guitar recording into classical guitar sheet music you can play back, check against the original and edit, all in the browser.
@@ -17,7 +17,7 @@ Turn a solo guitar recording into classical guitar sheet music you can play back
 <!-- site-screenshot: docs/screenshot.jpg -->
 ![Screenshot of LuthiersPen](docs/screenshot.jpg)
 
-**Open the app: https://mendus59.github.io/LuthiersPen/**
+**Open the app: https://patmendus.com/LuthiersPen/**
 
 ## How it works
 
@@ -110,7 +110,7 @@ Each video is scored by a detector and a note model that never heard it (the 52 
 Sign-in and the score library use the `luthierspen` Firebase project (`src/firebase.ts`). In the Firebase console:
 
 1. Authentication, Sign-in method: enable **Google** and **Email/Password**.
-2. Authentication, Settings, Authorized domains: add `mendus59.github.io`.
+2. Authentication, Settings, Authorized domains: add `patmendus.com`.
 3. Firestore Database: create a database and publish the rules in [`firestore.rules`](firestore.rules), which give each signed-in user access to their own scores only.
 
 ## Development

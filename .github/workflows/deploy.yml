@@ -1,4 +1,4 @@
-# Builds the app and publishes it to GitHub Pages at https://mendus59.github.io/LuthiersPen/
+# Builds the app and publishes it to GitHub Pages at https://patmendus.com/LuthiersPen/
 name: Deploy
 
 on:

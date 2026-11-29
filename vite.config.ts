@@ -15,7 +15,7 @@ function commit(): string {
   }
 }
 
-// Served from https://mendus59.github.io/LuthiersPen/
+// Served from https://patmendus.com/LuthiersPen/
 export default defineConfig({
   base: '/LuthiersPen/',
   plugins: [react(), alphaTab()],
