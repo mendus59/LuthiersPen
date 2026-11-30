@@ -159,3 +159,11 @@ aside nav button.on { background: none; color: var(--accent); border-bottom-colo
 .findings .dim { color: var(--muted); }
 .findings button.small { margin-left: auto; padding: 1px 8px; font-size: 12px; }
 .panel-body details summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); margin-top: 8px; }
+@media (max-width: 640px) {
+  .top { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  .titles { order: 3; flex-basis: 100%; }
+  .titles input { min-width: 0; width: 100%; }
+  .actions { flex-wrap: wrap; }
+  .toggles { flex-wrap: wrap; }
+  .transport { padding: 6px 12px; }
+}
