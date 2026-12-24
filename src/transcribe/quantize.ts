@@ -242,9 +242,10 @@ export function quantize(events: NoteEvent[], opts: QuantizeOptions): QuantizeRe
         old.string = e.string
         old.fret = e.fret
       }
+      old.seen ??= e.seen
     } else {
       const placed = e.string && e.fret !== undefined && pitch === e.pitch ? { string: e.string, fret: e.fret } : { string: 0, fret: 0 }
-      seen.set(key, { step, end, pitch, amplitude: e.amplitude, bass: false, ...placed })
+      seen.set(key, { step, end, pitch, amplitude: e.amplitude, bass: false, ...placed, ...(e.seen && pitch === e.pitch ? { seen: e.seen } : {}) })
     }
   }
   // A bass note on the last grid step of a measure, with no bass on the barline that follows,
@@ -314,6 +315,7 @@ export function quantize(events: NoteEvent[], opts: QuantizeOptions): QuantizeRe
           if (chord) {
             beat.notes = chord.map((n) => {
               const note: Note = { string: n.string, fret: n.fret }
+              if (n.finger) note.finger = n.finger
               if (first) {
                 if (n.lh) note.lh = n.lh
                 if (n.rh) note.rh = n.rh

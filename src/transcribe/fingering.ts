@@ -1,3 +1,4 @@
+import { chooseFingers, choosePluck, outOfHand, placeCosts, type Seen } from '../hands/seen'
 import { MAX_FRET, type RhFinger } from '../model/score'
 
 /** A quantized note waiting for a place on the fingerboard. */
@@ -10,9 +11,14 @@ export interface GridNote {
   /** Filled in by assignFingerboard; a string already set (with its fret) is where the tab says the note is played. */
   string: number
   fret: number
+  /** Left-hand finger, where it should be printed. */
   lh?: number
+  /** Left-hand finger on every stopped note. */
+  finger?: number
   rh?: RhFinger
   showString?: boolean
+  /** What the video showed of the hands as it was played. */
+  seen?: Seen
 }
 
 export interface GroupMark {
@@ -24,10 +30,21 @@ export interface GroupMark {
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI']
 const MAX_POS = 15
 const INF = 1e9
+/** Semitones from a note up to its first overtones. */
+const OVERTONES = new Set([12, 19, 24])
+
+interface Place {
+  string: number
+  fret: number
+  /** What going against the video costs. */
+  cost?: number
+  /** Sounds without the hand going there: see outOfHand. */
+  loose?: boolean
+}
 
 interface Choice {
   cost: number
-  places: Array<{ string: number; fret: number }>
+  places: Place[]
 }
 
 function candidates(tuning: number[], pitch: number) {
@@ -40,10 +57,10 @@ function candidates(tuning: number[], pitch: number) {
 }
 
 /** Cheapest way to play a chord with the hand in position `pos` (index finger at fret `pos`). */
-function bestInPosition(cands: Array<Array<{ string: number; fret: number }>>, pos: number): Choice {
+function bestInPosition(cands: Place[][], pos: number): Choice {
   let best: Choice = { cost: INF, places: [] }
   const used = new Set<number>()
-  const cur: Array<{ string: number; fret: number }> = []
+  const cur: Place[] = []
   const walk = (i: number, cost: number) => {
     if (cost >= best.cost) return
     if (i === cands.length) {
@@ -52,8 +69,8 @@ function bestInPosition(cands: Array<Array<{ string: number; fret: number }>>, p
     }
     for (const c of cands[i]) {
       if (used.has(c.string)) continue
-      let extra = 0
-      if (c.fret > 0) {
+      let extra = c.cost ?? 0
+      if (c.fret > 0 && !c.loose) {
         if (c.fret < pos) extra += 40 * (pos - c.fret)
         else if (c.fret > pos + 3) extra += 6 * (c.fret - pos - 3) ** 2
         extra += 0.08 * c.fret
@@ -92,10 +109,18 @@ export function assignFingerboard(notes: GridNote[], tuning: number[]): { notes:
   const table: Choice[][] = []
   for (const step of steps) {
     let group = bySteps.get(step)!.sort((a, b) => a.pitch - b.pitch)
+    // An overtone of a note below it, at a place where the video shows no finger, was never played.
+    group = group.filter((n) => n.string || !group.some((o) => OVERTONES.has(n.pitch - o.pitch)) || !outOfHand(n.seen, candidates(tuning, n.pitch)))
     let row: Choice[] = []
     for (;;) {
       // A place given by the tab is kept; others are chosen.
-      const cands = group.map((n) => (n.string && tuning[n.string - 1] + n.fret === n.pitch && n.fret <= MAX_FRET ? [{ string: n.string, fret: n.fret }] : candidates(tuning, n.pitch)))
+      const cands = group.map((n): Place[] => {
+        if (n.string && tuning[n.string - 1] + n.fret === n.pitch && n.fret <= MAX_FRET) return [{ string: n.string, fret: n.fret }]
+        const places = candidates(tuning, n.pitch)
+        const costs = placeCosts(n.seen, places)
+        const loose = outOfHand(n.seen, places)
+        return places.map((p, i) => ({ ...p, cost: costs[i], loose }))
+      })
       row = []
       for (let p = 1; p <= MAX_POS; p++) row.push(bestInPosition(cands, p))
       if (row.some((c) => c.cost < INF) || group.length === 0) break
@@ -155,7 +180,7 @@ export function assignFingerboard(notes: GridNote[], tuning: number[]): { notes:
       n.string = places[i].string
       n.fret = places[i].fret
     })
-    const fretted = group.filter((n) => n.fret > 0)
+    const fretted = group.filter((n, i) => n.fret > 0 && !places[i].loose)
     const handPos = fretted.length ? Math.min(pos[g], Math.min(...fretted.map((n) => n.fret))) : printedPos
     const mark: GroupMark = { step: group[0].step }
 
@@ -168,8 +193,11 @@ export function assignFingerboard(notes: GridNote[], tuning: number[]): { notes:
       printedPos = handPos
     }
 
+    const fingers = chooseFingers(fretted, handPos)
+    fretted.forEach((n, i) => (n.finger = fingers[i]))
+
     // Barre: two or more notes stopped by the first finger.
-    const atIndex = fretted.filter((n) => n.fret === handPos)
+    const atIndex = fretted.filter((n) => n.fret === handPos && n.finger === 1)
     if (atIndex.length >= 2 && group.length >= 3) {
       const lowString = Math.max(...atIndex.map((n) => n.string))
       const blocked = group.some((n) => n.fret === 0 && n.string < lowString)
@@ -181,8 +209,8 @@ export function assignFingerboard(notes: GridNote[], tuning: number[]): { notes:
     }
 
     for (const n of group) {
-      if (n.fret > 0) {
-        const finger = Math.max(1, Math.min(4, n.fret - handPos + 1))
+      if (n.finger) {
+        const finger = n.finger
         const key = `${n.string}:${n.fret}`
         if (!shown.has(key)) {
           shown.add(key)
@@ -208,6 +236,12 @@ export function assignFingerboard(notes: GridNote[], tuning: number[]): { notes:
 
     if (mark.barre || mark.text) marks.push(mark)
   }
+
+  // Where the video showed the picking hand, the fingers it used replace the usual ones.
+  const plucked = choosePluck(kept.map((n) => ({ group: n.step, string: n.string, tips: n.seen?.tips })))
+  plucked.forEach((p, i) => {
+    if (p) kept[i].rh = p.finger
+  })
 
   return { notes: kept, marks }
 }

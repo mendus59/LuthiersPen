@@ -3,16 +3,17 @@ import { CheckPanel } from './components/CheckPanel'
 import { ComparePanel } from './components/ComparePanel'
 import { type Comparison, compareWithOriginal } from './compare/compare'
 import { type OriginalScore, readOriginal } from './compare/original'
+import { HandPanel } from './components/HandPanel'
 import { EditPanel, nearestPitch } from './components/EditPanel'
 import { type ImportResult, importScore } from './import/importScore'
 import { LibraryPanel } from './components/LibraryPanel'
 import { type PlayerPosition, ScoreView, type ScoreViewHandle } from './components/ScoreView'
-import { TranscribePanel, type TranscribeSettings } from './components/TranscribePanel'
+import { describeHands, TranscribePanel, type TranscribeSettings } from './components/TranscribePanel'
 import { type SavedScore, type User, deleteScore, explain, listScores, loadScore, renameScore, saveScore, signOutUser, watchUser } from './firebase'
 import { demoScore } from './model/demo'
 import * as ed from './model/edit'
 import type { Key } from './model/keys'
-import { type Dur, type Score, newScore, notePitch, scoreKey } from './model/score'
+import { type Dur, type Score, STANDARD_TUNING, newScore, notePitch, scoreKey } from './model/score'
 import type { RenderOptions } from './model/toAlphaTab'
 import { MODEL_RATE, decodeToMono, monoToWav } from './transcribe/audio'
 import { detectCandidates } from './transcribe/detect'
@@ -22,6 +23,7 @@ import { guessKey, hearPulse, hearSwing, quantize, stepsPerBeat } from './transc
 import { type Timing, beatsToTime, rescaleTiming, timingTempo, trackBeats } from './transcribe/tempo'
 import type { NoteEvent } from './transcribe/types'
 import { type VerifyResult, verify } from './verify/verify'
+import type { HandView } from './hands/read'
 import type { TabSheet } from './tabread/sheet'
 import { tabTiming } from './tabread/meter'
 
@@ -49,14 +51,19 @@ interface Recording extends Reading {
   name: string
   mono: Float32Array
   url: string
+  /** Every note the detector proposed, and the chance that each was played. */
+  cands: NoteEvent[]
+  chances: number[]
   /** The notes as heard, without the video's tab. */
   heard: Reading
   /** The video's tab, when it showed one that fits the recording; 'mismatch' when it showed one that does not. */
   tab: TabReading | 'mismatch' | null
+  /** How well each hand could be read in the video; null when it showed no guitar neck, or was not a video. */
+  hands: { fretting: HandView; picking: HandView } | null
 }
 
 const NONE: number[] = []
-const DEFAULT_SETTINGS: TranscribeSettings = { timeSig: [4, 4], pickup: -1, grid: 16, twoVoices: true, pulse: 1, key: null, useTab: true }
+const DEFAULT_SETTINGS: TranscribeSettings = { timeSig: [4, 4], pickup: -1, grid: 16, twoVoices: true, pulse: 1, key: null, useTab: true, useHands: true }
 
 export default function App() {
   const view = useRef<ScoreViewHandle>(null)
@@ -186,7 +193,8 @@ export default function App() {
           ? { timing: heard, pickup: s.pickup }
           : ((tab && tabTiming(tab.downs, rec.events, heard, s.timeSig, true)?.fit) ?? fitBars(rec.events, heard, s.timeSig))
       const { timing, pickup } = fit
-      const out = quantize(rec.events, {
+      const events = s.useHands ? rec.events : rec.events.map((e): NoteEvent => ({ ...e, seen: undefined }))
+      const out = quantize(events, {
         timing,
         barBeats: 'barBeats' in fit ? fit.barBeats : undefined,
         timeSig: s.timeSig,
@@ -254,7 +262,26 @@ export default function App() {
           }
         }
         const active = tab && tab !== 'mismatch' ? tab : heard
-        const rec: Recording = { name, mono, url: URL.createObjectURL(monoToWav(mono)), events: active.events, timing: active.timing, key: active.key, heard, tab }
+        // The player's hands: which string each note is played on, and with which fingers.
+        let hands: Recording['hands'] = null
+        if (video) {
+          setBusy('Reading the hands in the video…')
+          setProgress(0)
+          try {
+            const { readHands } = await import('./hands/read')
+            const notes = active === heard ? events : [...active.events, ...events]
+            const read = await readHands(video, notes, tab && tab !== 'mismatch' ? tab.tuning : STANDARD_TUNING, range?.from ?? 0, setProgress)
+            if (read) {
+              const seen = (list: NoteEvent[], from: number) => list.map((e, i): NoteEvent => (read.seen[from + i] ? { ...e, seen: read.seen[from + i] } : e))
+              hands = { fretting: read.fretting, picking: read.picking }
+              heard.events = seen(events, active === heard ? 0 : active.events.length)
+              if (active !== heard) active.events = seen(active.events, 0)
+            }
+          } catch (err) {
+            console.warn('The hands could not be read', err)
+          }
+        }
+        const rec: Recording = { name, mono, url: URL.createObjectURL(monoToWav(mono)), events: active.events, timing: active.timing, key: active.key, cands, chances, heard, tab, hands }
         setRecording((old) => {
           if (old) URL.revokeObjectURL(old.url)
           return rec
@@ -270,7 +297,8 @@ export default function App() {
             : tab
               ? ` Notes, fingering and barlines follow the tablature shown in the video (${tab.systems} ${tab.systems === 1 ? 'line' : 'lines'} of tab, ${tab.tuningName} tuning).`
               : ''
-        setNotice({ kind: 'ok', text: `Transcribed ${rec.events.length} notes.${how} Open “Check” to compare it with the recording.` })
+        const withHands = hands?.fretting.used || hands?.picking.used ? ` ${describeHands(hands)}` : ''
+        setNotice({ kind: 'ok', text: `Transcribed ${rec.events.length} notes.${how}${withHands} Open “Check” to compare it with the recording.` })
       } catch (err) {
         setNotice({ kind: 'error', text: (err as Error).message || 'That file could not be read as audio.' })
       } finally {
@@ -284,7 +312,7 @@ export default function App() {
     if (!recording) return null
     const timing = settings.pulse === 1 ? recording.timing : rescaleTiming(recording.timing, settings.pulse)
     const tab = recording.tab === 'mismatch' ? ('mismatch' as const) : recording.tab ? { systems: recording.tab.systems, tuningName: recording.tab.tuningName } : null
-    return { tempo: timingTempo(timing), notes: recording.events.length, pickup: fitBars(recording.events, timing, settings.timeSig).pickup, key: recording.key, tab }
+    return { tempo: timingTempo(timing), notes: recording.events.length, pickup: fitBars(recording.events, timing, settings.timeSig).pickup, key: recording.key, tab, hands: recording.hands }
   }, [recording, settings.pulse, settings.timeSig])
 
   // ---- comparison with the original score ---------------------------------------------------
@@ -709,6 +737,7 @@ export default function App() {
               </button>
             ))}
           </nav>
+          {selection && tab !== 'library' && tab !== 'transcribe' && <HandPanel score={score} selection={selection} select={setSelection} />}
           {tab === 'transcribe' && (
             <TranscribePanel
               busy={busy}

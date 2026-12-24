@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@coderline/alphatab": "^1.9.0",
+    "@mediapipe/tasks-vision": "0.10.21",
     "@spotify/basic-pitch": "^1.0.1",
+    "@tensorflow/tfjs": "^3.21.0",
     "firebase": "^13.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -167,3 +167,28 @@ aside nav button.on { background: none; color: var(--accent); border-bottom-colo
   .toggles { flex-wrap: wrap; }
   .transport { padding: 6px 12px; }
 }
+
+/* Fretting hand of the selected measure */
+.hand { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; flex: none; }
+.hand h3 { margin: 0; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.hand h3 span { color: var(--accent); }
+.hand svg { width: 100%; height: auto; font-family: system-ui, sans-serif; }
+.hand .board { fill: #efe3d2; }
+.hand .fret { stroke: #b8a68d; stroke-width: 1.5; }
+.hand .nut { stroke: var(--ink); stroke-width: 4; }
+.hand .string { stroke: #8a7a68; }
+.hand .num, .hand .name { font-size: 10px; text-anchor: middle; fill: var(--muted); }
+.hand .num.dot { font-weight: 700; fill: var(--ink); }
+.hand .later circle { fill: var(--paper); stroke: #c3b3a0; stroke-dasharray: 2 2; }
+.hand .later text { font-size: 10px; text-anchor: middle; fill: #97897a; }
+.hand .barre { fill: var(--accent); opacity: 0.3; }
+.hand .finger circle { fill: var(--paper); stroke: var(--accent); stroke-width: 1.6; }
+.hand .finger text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--accent); }
+.hand .finger.plucked circle { fill: var(--accent); }
+.hand .finger.plucked text { fill: var(--accent-ink); }
+.hand .open { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.hand .open.plucked { fill: var(--accent); }
+.hand .rh { font-size: 12px; font-style: italic; font-family: Georgia, serif; text-anchor: middle; }
+.hand .steps { display: flex; align-items: center; justify-content: center; gap: 10px; font-family: system-ui, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hand .steps button { padding: 2px 12px; }
+.hand .hint { font-size: 12px; }

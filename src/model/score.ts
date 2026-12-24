@@ -12,6 +12,8 @@ export interface Note {
   fret: number
   /** Left-hand finger 1-4 (0 = open). Only set where the fingering should be printed. */
   lh?: number
+  /** Left-hand finger 1-4 that stops the note, printed or not. */
+  finger?: number
   rh?: RhFinger
   /** Tied to the note on the same string in the previous beat. */
   tie?: boolean
