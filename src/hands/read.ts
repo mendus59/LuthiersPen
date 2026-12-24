@@ -3,11 +3,11 @@ import wasmLoader from '../../node_modules/@mediapipe/tasks-vision/wasm/vision_w
 import wasmBinary from '../../node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url'
 import { openVideo } from '../tabread/seek'
 import type { NoteEvent } from '../transcribe/types'
-import { levelBoard, type Picture } from './board'
+import { FRETS, levelBoard, type Picture, STRINGS } from './board'
 import { seeNote } from './evidence'
 import { lookAt } from './look'
-import { apply, fretX, type Mat3, neckFrame } from './neck'
-import { loadNets, markNeck, readHand } from './nets'
+import { apply, fretX, invert, type Mat3, neckFrame, renumber, stringY } from './neck'
+import { type HandCells, loadNets, markNeck, readHand } from './nets'
 import { type HandFrame, numberRuns } from './number'
 import type { Seen } from './seen'
 import { NeckTracker, steady } from './track'
@@ -23,6 +23,8 @@ const FRETTED = 0.07
 const PLUCKED = [-0.05, 0]
 /** A hand that can be read for less than this share of the notes is left out altogether. */
 export const ENOUGH = 0.3
+/** The last fret of most classical guitars. */
+const LAST = 19
 /** A finger shows somewhere on the board when a place reaches these log-odds. */
 const SHOWS = -0.5
 
@@ -58,6 +60,21 @@ async function landmarker(running: 'IMAGE' | 'VIDEO', hands: number): Promise<Ha
 
 /** Thumb, index, middle and ring fingertips among the 21 points of a hand. */
 const TIPS = [4, 8, 12, 16]
+
+/** Half a hand at the edge of the picture cannot be read: a place counts only when the picture reaches past it. */
+const MARGIN = 1.3
+
+function hideEdges(cells: HandCells, toBoard: Mat3, w: number, h: number): void {
+  const toPicture = invert(toBoard)
+  for (let f = 1; f <= FRETS; f++)
+    for (let s = 1; s <= STRINGS; s++) {
+      const inside = [f - 0.35 - MARGIN, f - 0.35 + MARGIN].every((k) => {
+        const [x, y] = apply(toPicture, fretX(k), stringY(s, fretX(k)))
+        return x > 0 && y > 0 && x < w && y < h
+      })
+      if (!inside) cells.press[(s - 1) * FRETS + f - 1] = NaN
+    }
+}
 
 const middle = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b)
@@ -165,7 +182,13 @@ export async function readHands(file: Blob, notes: NoteEvent[], tuning: number[]
         const near = steady(neck.frames.slice(lo, w.at + 9), width, height)
         const f = near[w.at - lo]
         mats.push({ t: f.t, toBoard: f.toBoard })
-        frames.push({ ...(await readHand(levelBoard(w.picture, f.toBoard))), t: f.t, run: f.run, nut: f.nut, lastFret: f.lastFret })
+        // Until the sound settles the count, the frets are numbered from wherever the first one was
+        // found. The part of the neck that is laid out should be the part a hand plays on.
+        const base = f.lastFret !== null ? LAST - f.lastFret : Math.max(0, -f.frets[0])
+        const laid = base ? renumber(f.toBoard, base, width, height) : f.toBoard
+        const cells = await readHand(levelBoard(w.picture, laid))
+        hideEdges(cells, laid, width, height)
+        frames.push({ ...cells, base, t: f.t, run: f.run, nut: f.nut, lastFret: f.lastFret })
       }
     }
     for (let k = 0; k < onsets.length; k++) {

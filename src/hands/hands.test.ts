@@ -57,15 +57,15 @@ describe('finding the neck', () => {
 const note = (start: number, pitch: number): NoteEvent => ({ start, duration: 0.4, pitch, amplitude: 0.5 })
 
 /** A frame showing fingers at the given places, numbered `off` frets too low. */
-function frame(t: number, places: Array<[number, number, number]>, off: number, extra: Partial<HandFrame> = {}): HandFrame {
+function frame(t: number, places: Array<[number, number, number]>, off: number, base = 0): HandFrame {
   const press = new Float32Array(STRINGS * FRETS).fill(-5)
   const finger = new Float32Array(STRINGS * FRETS * 4)
   for (const [s, f, g] of places) {
-    const i = (s - 1) * FRETS + f - off - 1
+    const i = (s - 1) * FRETS + f - off + base - 1
     press[i] = 3
     finger[i * 4 + g - 1] = 5
   }
-  return { t, run: 0, nut: 0, lastFret: null, press, finger, ...extra }
+  return { t, run: 0, base, nut: 0, lastFret: null, press, finger }
 }
 
 /** A tune in fifth to eighth position: time, string, fret, finger. */
@@ -74,11 +74,11 @@ const TUNE: Array<[number, number, number, number]> = [[0, 2, 5, 1], [1, 2, 8, 4
 describe('which fret is which', () => {
   const notes = TUNE.map(([t, s, f]) => note(t, TUNING[s - 1] + f))
   it('is settled by the sound when the headstock is out of view', () => {
-    const frames = TUNE.map(([t, s, f, g]) => frame(t, [[s, f, g]], 3))
+    const frames = TUNE.map(([t, s, f, g]) => frame(t, [[s, f, g]], 3, t % 3))
     expect(numberRuns(frames, notes, TUNING).get(0)!.shift).toBe(3)
   })
   it('puts each note on the string the finger is on', () => {
-    const frames = TUNE.map(([t, s, f, g]) => frame(t, [[s, f, g]], 3))
+    const frames = TUNE.map(([t, s, f, g]) => frame(t, [[s, f, g]], 3, t % 3))
     const shifts = numberRuns(frames, notes, TUNING)
     TUNE.forEach(([, s, , g], i) => {
       const seen = seeNote(notes[i], frames, shifts, TUNING)!

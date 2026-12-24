@@ -90,7 +90,7 @@ export async function markNeck(picture: Float32Array): Promise<NeckMaps> {
 
 /** What the reader sees on each string (1-6) and fret (1-20) of the level fingerboard. */
 export interface HandCells {
-  /** Log-odds that a finger stops the string there, at (string − 1) × 20 + fret − 1. */
+  /** Log-odds that a finger stops the string there, at (string − 1) × 20 + fret − 1; NaN where nothing can be seen. */
   press: Float32Array
   /** For the same places, how strongly each finger 1-4 looks to be the one, four values each. */
   finger: Float32Array
@@ -127,6 +127,8 @@ export async function readHand(board: Float32Array): Promise<HandCells> {
   for (let i = 0; i < n; i++) {
     cells.press[i] = all[i * 5]
     for (let k = 0; k < 4; k++) cells.finger[i * 4 + k] = all[i * 5 + 1 + k]
+    // The last fret's place is past the edge of the picture: nothing can be seen there.
+    if (i % FRETS === FRETS - 1) cells.press[i] = NaN
   }
   return cells
 }

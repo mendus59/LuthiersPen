@@ -9,6 +9,8 @@ import type { HandCells } from './nets'
 export interface HandFrame extends HandCells {
   t: number
   run: number
+  /** Where the hand was read: place `k` of `press` is fret `k - base` of this numbering. */
+  base: number
   /** How strongly the nut shows at fret 0 of this numbering. */
   nut: number
   /** Last fret before the end of the board, when that is in the picture. */
@@ -17,10 +19,16 @@ export interface HandFrame extends HandCells {
 
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 
+/** The place in a frame's readings of a (real) fret on a string; -1 outside what was read. */
+export function cellAt(frame: HandFrame, shift: number, string: number, fret: number): number {
+  const k = fret - shift + frame.base
+  return k >= 1 && k <= FRETS && string >= 1 && string <= STRINGS ? (string - 1) * FRETS + k - 1 : -1
+}
+
 /** Log-odds that a string is stopped at a (real) fret in a frame; null where the picture does not reach. */
-export function pressAt(frame: HandCells, shift: number, string: number, fret: number): number | null {
-  const k = fret - shift
-  return k >= 1 && k <= FRETS && string >= 1 && string <= STRINGS ? frame.press[(string - 1) * FRETS + k - 1] : null
+export function pressAt(frame: HandFrame, shift: number, string: number, fret: number): number | null {
+  const i = cellAt(frame, shift, string, fret)
+  return i < 0 || Number.isNaN(frame.press[i]) ? null : frame.press[i]
 }
 
 /** Shifts tried: the first fret found may be up to this many frets from its real number, either way. */

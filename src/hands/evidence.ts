@@ -1,6 +1,5 @@
 import type { NoteEvent } from '../transcribe/types'
-import { type HandFrame, pressAt } from './number'
-import { FRETS } from './board'
+import { cellAt, type HandFrame, pressAt } from './number'
 import type { Seen } from './seen'
 
 /** A frame belongs to the notes that began this shortly around the onset it was taken for. */
@@ -12,13 +11,13 @@ const SAME = 0.06
 const BESIDE = 1.2
 
 const bestNear = (f: HandFrame, shift: number, string: number, fret: number) => {
-  let at: { v: number; k: number } | null = null
+  let at: { v: number; cell: number } | null = null
   for (let d = -1; d <= 1; d++) {
     if (fret + d < 1) continue
     const v = pressAt(f, shift, string, fret + d)
     if (v === null) continue
     const w = v - (d ? BESIDE : 0)
-    if (!at || w > at.v) at = { v: w, k: fret + d - shift }
+    if (!at || w > at.v) at = { v: w, cell: cellAt(f, shift, string, fret + d) }
   }
   return at
 }
@@ -41,7 +40,7 @@ export function seeNote(note: NoteEvent, frames: HandFrame[], shifts: Map<number
     const fret = Math.round(note.pitch) - tuning[s - 1]
     const at = fret > 0 ? bestNear(frame, run.shift, s, fret) : null
     press.push(at ? at.v : null)
-    const o = at ? ((s - 1) * FRETS + at.k - 1) * 4 : 0
+    const o = at ? at.cell * 4 : 0
     finger.push(at ? logShare(frame.finger.subarray(o, o + 4)) : null)
   }
   return press.some((v) => v !== null) ? { press, finger } : null

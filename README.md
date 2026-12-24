@@ -80,10 +80,10 @@ On four lesson videos that were kept out of the fretting-hand network's training
 
 | | By rule only | With the hands |
 |---|---|---|
-| La Catedral, 3rd movement (1,154 notes) | 65.3% | 93.9% |
+| La Catedral, 3rd movement (1,154 notes) | 65.3% | 94.2% |
 | The Sound of Silence (590) | 84.1% | 99.0% |
 | Passacaglia (227) | 93.0% | 96.5% |
-| Zelda (270) | 92.2% | 90.4% |
+| Zelda (270) | 92.2% | 91.1% |
 
 What remains is mostly an open string against the same pitch stopped, when a finger hovers over the place. The left-hand finger agrees with MediaPipe's own reading of the same frames for 85% to 98% of the notes. No video at hand has its picking fingers printed; on the four-note chords of one video, which can only be p-i-m-a, 86% of the notes are given the right finger when each is judged on its own.
 
