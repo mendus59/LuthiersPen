@@ -71,7 +71,10 @@ export function setFret(score: Score, sel: Selection, string: number, fret: numb
   if (fret < 0 || fret > MAX_FRET) return null
   return change(score, sel, (_s, beat) => {
     const existing = beat.notes.find((n) => n.string === string)
-    if (existing) existing.fret = fret
+    if (existing) {
+      if (existing.fret !== fret) delete existing.finger
+      existing.fret = fret
+    }
     else beat.notes.push({ string, fret })
     beat.notes.sort((a, b) => b.string - a.string)
     return { ...sel, string }
@@ -105,6 +108,7 @@ export function transpose(score: Score, sel: Selection, semitones: number): Edit
         n.fret = place.fret
       }
       delete n.lh
+      delete n.finger
     }
     beat.notes.sort((a, b) => b.string - a.string)
     return { ...sel, string: selected }
@@ -122,6 +126,7 @@ export function moveString(score: Score, sel: Selection, dir: 1 | -1): Edit | nu
     note.string = target
     note.fret = fret
     delete note.lh
+    delete note.finger
     beat.notes.sort((a, b) => b.string - a.string)
     return { ...sel, string: target }
   })
@@ -131,7 +136,7 @@ export function setLh(score: Score, sel: Selection, finger: number): Edit | null
   return change(score, sel, (_s, _b, note) => {
     if (!note) return
     if (note.lh === finger || finger === 0) delete note.lh
-    else note.lh = finger
+    else note.lh = note.finger = finger
   })
 }
 

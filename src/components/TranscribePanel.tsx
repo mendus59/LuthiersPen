@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ALL_KEYS, type Key, keyName, keyValue, parseKey, signatureName } from '../model/keys'
+import type { HandView } from '../hands/read'
 import { type Capture, captureMicrophone, captureTab, youtubeId } from '../transcribe/capture'
 
 export interface TranscribeSettings {
@@ -14,6 +15,13 @@ export interface TranscribeSettings {
   key: Key | null
   /** Follow the tablature shown in the video, when it showed some. */
   useTab: boolean
+  /** Use what the video shows of the player's hands for strings and fingerings. */
+  useHands: boolean
+}
+
+interface Hands {
+  fretting: HandView
+  picking: HandView
 }
 
 interface Props {
@@ -21,7 +29,7 @@ interface Props {
   progress: number
   hasCapture: boolean
   settings: TranscribeSettings
-  detected: { tempo: number; notes: number; pickup: number; key: Key; tab: { systems: number; tuningName: string } | 'mismatch' | null } | null
+  detected: { tempo: number; notes: number; pickup: number; key: Key; tab: { systems: number; tuningName: string } | 'mismatch' | null; hands: Hands | null } | null
   /** `range` limits the transcription to part of the recording, in seconds; `video` is the file when it is a video, to look for tab in. */
   onAudio(data: ArrayBuffer, name: string, range?: { from: number; to: number }, video?: Blob): void
   onSettings(s: TranscribeSettings): void
@@ -32,6 +40,19 @@ interface Props {
 export function parseTime(text: string): number | null {
   const hit = /^\s*(?:(\d+):)?(\d+(?:\.\d+)?)\s*$/.exec(text)
   return hit ? Number(hit[1] ?? 0) * 60 + Number(hit[2]) : null
+}
+
+const percent = (v: HandView) => `${Math.round(100 * v.share)}%`
+
+/** What was read from each hand, and which hand had to be left out. */
+export function describeHands({ fretting, picking }: Hands): string {
+  if (fretting.used && picking.used)
+    return `Both hands were read from the video: the fretting hand for ${percent(fretting)} of the notes, the picking hand for ${percent(picking)}.`
+  if (fretting.used)
+    return `The fretting hand was read from the video for ${percent(fretting)} of the notes. The picking hand could not be seen well enough, so its fingering is the usual one.`
+  if (picking.used)
+    return `The picking hand was read from the video for ${percent(picking)} of the notes. The fretting hand could not be seen well enough, so strings and left-hand fingers are worked out from the notes.`
+  return 'Neither hand could be seen well enough in the video, so the fingering is worked out from the notes.'
 }
 
 const SIGS: Array<[number, number]> = [[4, 4], [3, 4], [2, 4], [6, 8], [3, 8], [9, 8], [12, 8], [2, 2]]
@@ -135,7 +156,7 @@ export function TranscribePanel(p: Props) {
               }}
             />
             <strong>Choose an audio or video file</strong>
-            <span>MP3, WAV, M4A, OGG, FLAC, or an MP4 video (its sound is used, and any tablature it shows)</span>
+            <span>MP3, WAV, M4A, OGG, FLAC, or an MP4 video (its sound is used, any tablature it shows, and the player&rsquo;s hands)</span>
           </label>
           <div className="grid2">
             <label>
@@ -250,6 +271,13 @@ export function TranscribePanel(p: Props) {
               {`Follow the tablature shown in the video (${p.detected.tab.systems} ${p.detected.tab.systems === 1 ? 'line' : 'lines'} of tab read, ${p.detected.tab.tuningName} tuning): its notes, strings, frets and bars`}
             </label>
           )}
+          {p.detected.hands && (p.detected.hands.fretting.used || p.detected.hands.picking.used) && (
+            <label className="check">
+              <input type="checkbox" checked={s.useHands} disabled={locked} onChange={(e) => set({ useHands: e.target.checked })} />
+              Follow the player&rsquo;s hands in the video for strings and fingerings
+            </label>
+          )}
+          {p.detected.hands && <p className="hint">{describeHands(p.detected.hands)}</p>}
           <label className="check">
             <input type="checkbox" checked={s.twoVoices} disabled={locked} onChange={(e) => set({ twoVoices: e.target.checked })} />
             Write the bass as its own voice (stems down)

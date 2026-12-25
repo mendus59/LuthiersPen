@@ -7,9 +7,9 @@
 Turn a solo guitar recording into classical guitar sheet music you can play back, check against the original and edit, all in the browser.
 
 - Transcribe an audio or MP4 video file (all of it or a chosen part), a YouTube video played in the page, or your microphone into classical guitar notation.
-- When a video shows tablature on screen, it is read and joined with the sound, so notes, strings, frets and barlines follow the tab.
-- Scores are engraved like a published edition: the key found by ear and its signature, notation over tablature, two voices, fingerings, string numbers, barres and chord names.
-- Play the score with a moving cursor, tempo control, looping, metronome and count-in, or hear the original recording in step with it.
+- When a video shows tablature or the player's hands, they are read and joined with the sound, so strings, frets and fingerings follow them.
+- Scores are engraved like a published edition, with notation over tablature, two voices, fingerings, barres and chord names.
+- Select a measure to see the fretting hand on the fingerboard, and play the score with a cursor, tempo control and looping, or in step with the recording.
 - Check every written note against the recording, and compare the arrangement with the composer's original score to find missing melody notes and stray ones.
 - Edit any note, rhythm or fingering, write a new score, or import MusicXML or Guitar Pro; sign in to save scores and export to PDF, MIDI or Guitar Pro.
 <!-- site-summary:end -->
@@ -30,6 +30,7 @@ Everything runs in the browser; the site is static and hosted on GitHub Pages.
 | Find the bars | The barlines are then found bar by bar rather than beat by beat: a bar-sized template is fitted along the performance, scoring each possible downbeat with a small model learned from the lesson videos below (bass and chord changes, the lowest note around, longer notes, a breath before it) and the notes inside the bar by how evenly they fall on its beats. Bars may stretch and shrink from one to the next, so a player who lingers or presses on keeps the barlines in place, and a pause is picked up again after it. A bar two or three beats short (a 2/4 bar inside 4/4) is allowed at a cost, and printed with its own time signature. Swung eighths are heard and written straight under a *Swing* mark. | `src/transcribe/bars.ts`, `downbeat-model.json` |
 | Write it down | Notes are quantized and split into two voices as an edition prints them: the bass voice holds only the notes that carry the harmony and lets them ring to the next one or the barline, while everything above runs on in the upper voice. | `src/transcribe/quantize.ts` |
 | Finger it | A search over left-hand positions chooses a string and fret for every note, then adds fingerings, string numbers, and barre and position marks where an edition would print them. | `src/transcribe/fingering.ts` |
+| Watch the hands | In a video, the neck is found and followed at any camera angle, the fretting hand is read off it, and the picking hand's fingertips are followed. See *Hands shown in a video*. | `src/hands/` |
 | Engrave and play | [alphaTab](https://alphatab.net) draws the notation and plays it with a nylon-guitar soundfont. | `src/model/toAlphaTab.ts`, `src/components/ScoreView.tsx` |
 | Check | Each note the score will play is looked up in the recording at that moment (its partials must stand clear of the neighbouring semitones), and each note heard must be in the score. | `src/verify/` |
 | Import | MusicXML (.musicxml, .xml, .mxl) and Guitar Pro files are read with alphaTab and turned into LuthiersPen's own score, with repeats written out. A guitar part keeps its strings, frets, fingerings and barres; any other part (piano, voice, violin) is moved into the guitar's range and fingered like a transcription. | `src/import/` |
@@ -63,6 +64,30 @@ Over the 18 test recordings (17 with tab on screen), reading the tab and joining
 | Sound and on-screen tab | 93.0% | 97.6% | 94.7% |
 
 The tab reader finds 99.5% of the chords of the tabs read for these tests by the earlier offline reader. These figures come from the same videos the digit shapes were taken from, so they are an upper guide for videos drawn in other styles; the one video in another style (white tab on black) reads 100% of its chords.
+
+### Hands shown in a video
+
+Most videos show the player's hands even when they show no tab. LuthiersPen reads them at every note it hears (`src/hands/`). The networks run in the browser on the user's own computer: no AI service is called and no part of the video is uploaded.
+
+- **The neck** (`neck.ts`, `track.ts`): a small network (464 thousand weights) marks frets, strings, board and nut in the picture, and a perspective mapping from the picture to the fingerboard is fitted to them and followed from frame to frame. The camera may be anywhere in front of the player, may move, and need not show the headstock.
+- **The fretting hand** (`board.ts`, `nets.ts`): the fingerboard is laid out level and a second network (345 thousand weights) says for each string and fret whether a finger stops it, and which.
+- **Which fret is which** (`number.ts`): with the headstock out of view the frets can only be counted from an unknown start, so the count is settled by the sound: only the right one keeps the fingers standing where the notes heard are. The end of the fingerboard ties the shots of a video together.
+- **The picking hand** (`seen.ts`): Google's MediaPipe hand model (Apache 2.0, shipped with the site; version 0.10.21, because later ones report usage to Google) gives the fingertips just before each note. Which finger played is the one whose tip was at the string; how the strings lie under the hand is worked out from the piece itself.
+
+What was seen weighs in when strings and frets are chosen (`src/transcribe/fingering.ts`); where the video also shows tab, the tab decides. An overtone heard as a note is dropped when no finger was at any place that could give it. A hand that can be made out for fewer than 30% of the notes is left out, and the Transcribe panel says so; notes for which a hand was out of the picture are fingered by rule. *Follow the player's hands in the video* switches all of it off.
+
+On four lesson videos that were kept out of the fretting-hand network's training, with the on-screen tab used only to mark the result (string and fret chosen for each note of the tab):
+
+| | By rule only | With the hands |
+|---|---|---|
+| La Catedral, 3rd movement (1,154 notes) | 65.3% | 94.2% |
+| The Sound of Silence (590) | 84.1% | 99.0% |
+| Passacaglia (227) | 93.0% | 96.5% |
+| Zelda (270) | 92.2% | 91.1% |
+
+What remains is mostly an open string against the same pitch stopped, when a finger hovers over the place. The left-hand finger agrees with MediaPipe's own reading of the same frames for 85% to 98% of the notes. No video at hand has its picking fingers printed; on the four-note chords of one video, which can only be p-i-m-a, 86% of the notes are given the right finger when each is judged on its own.
+
+The networks were trained for this app on 10,000 drawn pictures of necks, and on frames of the lesson videos whose tab gives the fingers' places, bent and relit to look like other cameras.
 
 ### YouTube
 
@@ -103,6 +128,7 @@ Each video is scored by a detector and a note model that never heard it (the 52 
 - Without tab on screen, barlines land where the tablature has them in about two measures out of three over the lesson videos (66%, up from 50%, each video judged by a downbeat model that never heard it). Slow pieces felt in eighths (a quarter near 60) often come out in half-length measures; choose *Beat: Half as fast* to fix them. A bar of another length inside a piece (a 2/4 bar in 4/4) is written with its own time signature where the tracker is confident, which is seldom; any measure's time signature can be changed by hand in *Edit*.
 - The smallest note value is a sixteenth; triplets are not detected automatically (they can be entered by hand).
 - The check confirms that the written pitches are in the recording at the right time. It cannot tell a ringing string from one plucked again, or an octave doubling from an overtone.
+- The hands are read from video files only, not from a YouTube video recorded in the page, and the player is taken to be right-handed and not mirrored. From a low or slanted camera the fretting hand is read less often and the count of frets can be one off, which still gives the right string. Reading the hands takes a few minutes for a whole piece.
 - The original recording stays in the browser session; only the score is saved to your library.
 
 ## Firebase setup

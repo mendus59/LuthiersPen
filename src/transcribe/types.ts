@@ -1,3 +1,5 @@
+import type { Seen } from '../hands/seen'
+
 /** A note detected in a recording. */
 export interface NoteEvent {
   /** Start in seconds. */
@@ -11,4 +13,6 @@ export interface NoteEvent {
   /** Where it is played, when that is known (from tablature shown in a video): 1 = high E … 6 = low E. */
   string?: number
   fret?: number
+  /** What the video showed of the player's hands as it was played. */
+  seen?: Seen
 }
